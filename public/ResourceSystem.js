@@ -30,6 +30,7 @@ export class ResourceSystem {
 
 		// Tracks number of active packets for early-exit optimizations
 		this.activePacketCount = 0;
+		this.packetsLost = 0;
 
 		// Pre-allocated array for internal queries to avoid GC
 		this._queryResults = new Int32Array(maxResources);
@@ -165,6 +166,7 @@ export class ResourceSystem {
 						}
 					}
 
+					this.packetsLost++;
 					this.despawn(i);
 					i--;
 					continue;

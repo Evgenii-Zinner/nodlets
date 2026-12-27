@@ -9,6 +9,7 @@ import { Input } from "./Input.js";
 import { NodletSystem } from "./NodletSystem.js";
 import { Renderer } from "./Renderer.js";
 import { ResourceSystem } from "./ResourceSystem.js";
+import { TelemetrySystem } from "./TelemetrySystem.js";
 import { UpgradeSystem } from "./UpgradeSystem.js";
 
 class CanvasGame {
@@ -42,6 +43,8 @@ class CanvasGame {
 		this.activeTargetServer = -1; // Global Target
 
 		this.upgrades = new UpgradeSystem();
+		this.telemetry = new TelemetrySystem();
+		this._lastPacketsLost = 0;
 
 		// Pre-allocated arrays for spawn packets to avoid GC overhead
 		this.generatorIndices = new Int32Array(this.resources.maxResources);
@@ -89,6 +92,9 @@ class CanvasGame {
 		this.ui.creatureCount = document.getElementById("creatureCount");
 		this.ui.totalDataConsumed = document.getElementById("totalDataConsumed");
 		this.ui.pointsHUD = document.getElementById("pointsHUD");
+		this.ui.ppsValue = document.getElementById("ppsValue");
+		this.ui.efficiencyValue = document.getElementById("efficiencyValue");
+		this.ui.ppsSparklineLine = document.getElementById("ppsSparklineLine");
 
 		this.ui.serverTypeLabel = document.getElementById("serverTypeLabel");
 		this.ui.serverDataAmount = document.getElementById("serverDataAmount");
@@ -300,6 +306,23 @@ class CanvasGame {
 			this.ui.pointsHUD.textContent = this.upgrades.availablePoints;
 	}
 
+	updateTelemetryHUD() {
+		if (this.ui.ppsValue) {
+			this.ui.ppsValue.textContent = this.telemetry.currentPPS.toFixed(1);
+		}
+		if (this.ui.efficiencyValue) {
+			const efficiency = this.telemetry.getEfficiency();
+			this.ui.efficiencyValue.textContent =
+				efficiency === null ? "--" : `${efficiency.toFixed(1)}%`;
+		}
+		if (this.ui.ppsSparklineLine) {
+			this.ui.ppsSparklineLine.setAttribute(
+				"points",
+				this.telemetry.getSparklinePoints(120, 24),
+			);
+		}
+	}
+
 	updateServerStatus(serverIndex) {
 		if (this.ui.mainStatusPanel)
 			this.ui.mainStatusPanel.classList.remove("hidden");
@@ -463,13 +486,14 @@ class CanvasGame {
 			if (s1 !== s2) {
 				const chunk = 20 + Math.random() * 30;
 				this.resources.amount[s1] -= chunk;
-				this.resources.spawnPacket(
+				const spawned = this.resources.spawnPacket(
 					this.resources.posX[s1],
 					this.resources.posY[s1],
 					this.resources.posX[s2],
 					this.resources.posY[s2],
 					chunk,
 				);
+				if (spawned !== -1) this.telemetry.recordEmitted();
 			}
 		}
 
@@ -482,18 +506,25 @@ class CanvasGame {
 			if (s1 !== s2) {
 				const chunk = 20 + Math.random() * 30;
 				this.resources.amount[s1] -= chunk;
-				this.resources.spawnPacket(
+				const spawned = this.resources.spawnPacket(
 					this.resources.posX[s1],
 					this.resources.posY[s1],
 					this.resources.posX[s2],
 					this.resources.posY[s2],
 					chunk,
 				);
+				if (spawned !== -1) this.telemetry.recordEmitted();
 			}
 		}
 
 		this.nodlets.update(deltaTime, this.world);
 		this.resources.update(deltaTime, this.world);
+
+		const lostDelta = this.resources.packetsLost - this._lastPacketsLost;
+		if (lostDelta > 0) {
+			this.telemetry.recordLost(lostDelta);
+			this._lastPacketsLost = this.resources.packetsLost;
+		}
 
 		// Core Hub and Upgrades sync
 		const baseInfluence = 500;
@@ -637,6 +668,7 @@ class CanvasGame {
 							);
 							n_carriedData[i] += take;
 							this.resources.despawn(resIdx);
+							this.telemetry.recordHarvested();
 							packetCaught = true;
 						}
 					}
@@ -803,6 +835,10 @@ class CanvasGame {
 				}
 			}
 		} // End of Nodlets AI loop
+
+		if (this.telemetry.update(deltaTime)) {
+			this.updateTelemetryHUD();
+		}
 	}
 
 	render() {

@@ -55,6 +55,11 @@
         <div class="stats-bottom-bar">
             <div class="stat-item">Nodlets: <span id="creatureCount">0</span></div>
             <div class="stat-item">Data Harvested: <span id="totalDataConsumed" style="color: var(--accent-color);">0</span></div>
+            <div class="stat-item">PPS: <span id="ppsValue" class="telemetry-value">0.0</span></div>
+            <div class="stat-item">NET EFFICIENCY: <span id="efficiencyValue" class="telemetry-value">--</span></div>
+            <svg id="ppsSparkline" class="telemetry-sparkline" viewBox="0 0 120 24" preserveAspectRatio="none" role="img" aria-label="60-second packet throughput sparkline">
+                <polyline id="ppsSparklineLine" points="0,23 120,23" />
+            </svg>
         </div>
         <canvas id="gameCanvas"></canvas>
     </div>
